@@ -68,7 +68,17 @@ rsconnect/
 *.png
 *.svg
 
-# project file
-.Rproj
+# project file (user-specific)
+*.Rproj
 
 /.quarto/
+
+# macOS junk
+.DS_Store
+**/.DS_Store
+
+# rendered tables/figures and run logs — results, keep them out of the public repo
+*.html
+figures and tables/
+processing_log.txt
+*.log

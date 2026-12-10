@@ -361,6 +361,18 @@ write_csv(
 # count/CVD divergence emerges.
 zph_hpa <- cox.zph(fit_tv_hpa)
 zph_hpa
+
+# persist the per-term table (rho / chisq / df / p for every term + GLOBAL) so the
+# proportional-hazards result is captured, not only printed to the console.
+zph_table <- as.data.frame(zph_hpa$table) |>
+  tibble::rownames_to_column("term")
+
+print(zph_table)
+
+write_csv(
+  zph_table,
+  here::here("..", "results", "tables", "immortal_time_ph_test.csv")
+)
 ```
 
 

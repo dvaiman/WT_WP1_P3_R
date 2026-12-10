@@ -170,3 +170,32 @@ write_csv(
   here::here("..", "results", "models", "ten_yr_biasprobe_interaction_HR.csv")
 )
 ```
+
+
+# N of HPA participants with data for each lifestyle variable (Figure S2)
+
+The lifestyle variables are measured only in HPA participants, with the most
+missingness on VO2max, so Figure S2 reports how many participants contributed to
+each probe. Raw non-missing N equals the analytic N here (the >=5-per-cluster
+filter removes no further HPA participants), so a single count serves both.
+
+```{r}
+lifestyle_n <- data_cvd |>
+  filter(treated == "HPA") |>
+  summarise(across(
+    c(vo2_cat, BMI_cat, Exercise_cat, Health_cat),
+    ~ sum(!is.na(.x))
+  )) |>
+  pivot_longer(
+    everything(),
+    names_to = "variable",
+    values_to = "n_hpa_with_data"
+  )
+
+lifestyle_n
+
+write_csv(
+  lifestyle_n,
+  here::here("..", "results", "models", "lifestyle_n_with_data.csv")
+)
+```

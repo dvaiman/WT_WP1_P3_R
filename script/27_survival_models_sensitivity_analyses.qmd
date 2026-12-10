@@ -341,6 +341,21 @@ keep_complete_1to4 <- function(data) {
     ungroup()
 }
 
+# Exclusion counts for the ages-18–65 sensitivity (referee 2.13), for the Methods.
+# Age is integer completed years and the five members of a matched set share an
+# age (birth-year matching), so whole 1:4 sets drop in or out — the matched design
+# is preserved with no partial-cluster cascade. Report these rather than typing a
+# number by hand.
+age_exclusion <- data_cvd |>
+  summarise(
+    hpa_removed_ge66   = sum(treated == "HPA" & Age >= 66),
+    ctrl_removed_ge66  = sum(treated == "Control" & Age >= 66),
+    total_removed_ge66 = sum(Age >= 66),
+    analytic_n_18_65   = sum(Age <= 65)
+  )
+
+age_exclusion
+
 # refit M3 on a (possibly filtered) data set and return one tidy HR row
 fit_m3_sens <- function(data, label) {
   fit <- coxph(

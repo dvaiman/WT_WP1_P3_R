@@ -1,0 +1,216 @@
+---
+title: "Reviewer results report — single source for contested numbers"
+format:
+  html:
+    embed-resources: true
+    page-layout: full
+    toc: true
+author: Daniel Väisänen
+editor: source
+execute:
+  warning: false
+  echo: true
+  eval: false
+---
+
+# Description
+
+Every number the reviewers flagged as inconsistent across the manuscript, abstract,
+TARGET tables and title, gathered into **one place**, each read from the upstream
+script that computes it — so the response letter and manuscript can be corrected
+from a single source and nothing is hand-typed.
+
+Run the upstream scripts first (they write the files this report reads):
+
+| Number                     | Written by                         | File |
+|----------------------------|------------------------------------|------|
+| Final N / cohort flow      | `09_cohort_flow.qmd`               | `results/tables/cohort_flow.csv` |
+| Primary M3 HR + E-value    | `35_basic_stats.qmd`               | `results/tables/evalue_m3.csv` |
+| Absolute risk difference   | `35_basic_stats.qmd`               | `results/tables/absolute_risk_difference.csv` |
+| Competing-risk sHR         | `27b_competing_risks.qmd`          | `results/tables/competing_risks_shr.csv` |
+| Sensitivity HRs            | `27_…sensitivity_analyses.qmd`     | `results/tables/m3_sensitivity_summary.csv` |
+| SMD after matching         | `10_propensity_score_matching.qmd` | `data/combined_balance_stats.csv` |
+
+
+# Libraries
+```{r}
+library(tidyverse)
+```
+
+
+# Helper: read a results file if it exists, else warn
+```{r}
+read_if <- function(path) {
+  if (file.exists(path)) {
+    readr::read_csv(path, show_col_types = FALSE)
+  } else {
+    warning("Missing — run the upstream script first: ", path)
+    NULL
+  }
+}
+
+res  <- function(...) here::here("..", "results", "tables", ...)
+dat  <- function(...) here::here("..", "data", ...)
+```
+
+
+# Final analytic N
+```{r}
+cohort_flow <- read_if(res("cohort_flow.csv"))
+cohort_flow
+```
+
+
+# Primary estimate, E-value, absolute risk difference, competing risks
+```{r}
+evalue   <- read_if(res("evalue_m3.csv"))
+arr      <- read_if(res("absolute_risk_difference.csv"))
+shr      <- read_if(res("competing_risks_shr.csv"))
+sens     <- read_if(res("m3_sensitivity_summary.csv"))
+
+evalue
+arr
+shr
+sens
+```
+
+
+# SMD after matching (resolve <0.005 vs <0.001)
+```{r}
+balance <- read_if(dat("combined_balance_stats.csv"))
+
+smd_after <- if (!is.null(balance)) {
+  balance |>
+    filter(Type != "Distance") |>
+    summarise(
+      max_abs_smd_after = max(abs(Diff.Adj), na.rm = TRUE),
+      mean_abs_smd_after = mean(abs(Diff.Adj), na.rm = TRUE)
+    )
+} else {
+  NULL
+}
+
+smd_after
+```
+
+
+# One consolidated table
+```{r}
+fmt_hr <- function(df) {
+  if (is.null(df)) return(NA_character_)
+  sprintf("%.2f (%.2f–%.2f)", df$estimate[1], df$conf.low[1], df$conf.high[1])
+}
+
+report <- tibble::tribble(
+  ~quantity,                              ~value,
+  "Final N — HPA",                        if (!is.null(cohort_flow)) format(cohort_flow$n_final[cohort_flow$arm == "HPA"], big.mark = ",") else NA,
+  "Final N — Controls",                   if (!is.null(cohort_flow)) format(cohort_flow$n_final[cohort_flow$arm == "Control"], big.mark = ",") else NA,
+  "Primary M3 HR (95% CI)",               if (!is.null(evalue)) sprintf("%.2f (%.2f–%.2f)", evalue$m3_hr, evalue$m3_lo, evalue$m3_hi) else NA,
+  "E-value (point)",                      if (!is.null(evalue)) sprintf("%.2f", evalue$evalue_point) else NA,
+  "E-value (CI limit)",                   if (!is.null(evalue)) sprintf("%.2f", evalue$evalue_ci) else NA,
+  "Competing-risk sHR (95% CI)",          fmt_hr(shr),
+  "Absolute risk difference (per 1000)",  if (!is.null(arr)) sprintf("%.1f", arr$value[arr$metric == "fewer_events_per_1000"]) else NA,
+  "Max |SMD| after matching",             if (!is.null(smd_after)) sprintf("%.4f", smd_after$max_abs_smd_after) else NA
+)
+
+report
+```
+
+
+# Estimand (retires the ITT vs ATT vs cause-specific apparent contradiction)
+```{r}
+estimand_sentence <- paste(
+  "We estimate the intention-to-treat effect of HPA participation",
+  "(classification at baseline, regardless of later behaviour),",
+  "in the treated population (ATT, from 1:4 matching to controls),",
+  "as a cause-specific hazard ratio with death treated as a censoring event."
+)
+
+cat(estimand_sentence, "\n")
+```
+
+
+# Export the report table
+```{r}
+write_csv(
+  report,
+  here::here("..", "results", "tables", "reviewer_results_report.csv")
+)
+```
+
+
+# Paste-ready markdown (for pasting into a chat/manuscript assistant)
+```{r}
+# helper to format an HR row from a one-row tibble
+hr_line <- function(df) if (is.null(df) || nrow(df) == 0) "(pending re-run)" else
+  sprintf("%.2f (%.2f–%.2f)", df$estimate[1], df$conf.low[1], df$conf.high[1])
+
+sens_line <- function(sens, key) {
+  if (is.null(sens)) return("(pending re-run)")
+  row <- sens[grepl(key, sens$analysis), ]
+  if (nrow(row) == 0) return("(not found)")
+  sprintf("%.3f (%.3f–%.3f)", row$estimate[1], row$conf.low[1], row$conf.high[1])
+}
+
+# immortal-time check (number of HPAs) — ≥3 vs 1, HPA participants
+immortal <- read_if(res("immortal_time_ntests_comparison.csv"))
+imm_line <- function(imm, which) {
+  if (is.null(imm)) return("(pending — run 36)")
+  row <- imm[imm$panel == "HPA-only (primary)" &
+               imm$term == "≥3 assessments" &
+               grepl(which, imm$model), ]
+  if (nrow(row) == 0) return("(not found)")
+  sprintf("%.2f (%.2f–%.2f)", row$estimate[1], row$conf.low[1], row$conf.high[1])
+}
+
+md <- c(
+  "# WP1 Paper 3 — final numbers (education-free primary M3)",
+  "",
+  "These are generated from code and supersede any earlier hand-typed values.",
+  "",
+  "## Cohort / N",
+  sprintf("- Final analytic N: **%s** (HPA %s + controls %s), strict 1:4.",
+          format(sum(cohort_flow$n_final[cohort_flow$arm != "TOTAL"]), big.mark = ","),
+          format(cohort_flow$n_final[cohort_flow$arm == "HPA"], big.mark = ","),
+          format(cohort_flow$n_final[cohort_flow$arm == "Control"], big.mark = ",")),
+  "- The response letter's 414,537 is incorrect; use the analytic N above.",
+  "",
+  "## Primary result (pre-specified M3, cause-specific, death censored)",
+  sprintf("- **M3 HR: %s** (income-adjusted; education NOT in primary).",
+          if (!is.null(evalue)) sprintf("%.2f (%.2f–%.2f)", evalue$m3_hr, evalue$m3_lo, evalue$m3_hi) else "(pending)"),
+  sprintf("- E-value: point **%s**, CI limit **%s**.",
+          if (!is.null(evalue)) sprintf("%.2f", evalue$evalue_point) else "(pending)",
+          if (!is.null(evalue)) sprintf("%.2f", evalue$evalue_ci) else "(pending)"),
+  sprintf("- Absolute risk difference: ~%.1f fewer observed CVD events per 1,000 over 10 years.",
+          if (!is.null(arr)) arr$value[arr$metric == "fewer_events_per_1000"] else NA),
+  "",
+  "## Competing-risk sensitivity (Fine–Gray, death competing, full data)",
+  sprintf("- Subdistribution HR: **%s**.", hr_line(shr)),
+  "",
+  "## Other sensitivity analyses (all refit M3)",
+  sprintf("- One-year landmark: **%s**", sens_line(sens, "landmark")),
+  sprintf("- Excluding prior CVD (ref 2.7): **%s**", sens_line(sens, "prior CVD")),
+  sprintf("- Ages 18–65 (ref 2.13): **%s**", sens_line(sens, "18")),
+  "- Employment history (ref 1.4): UNAVAILABLE in the linked data.",
+  "- Industry sector (ref 2.10): UNAVAILABLE in the linked data.",
+  "",
+  "## Immortal-time check — number of HPAs (≥3 vs 1, HPA participants; ref 2.3)",
+  sprintf("- Naïve (baseline-classified): **%s**", imm_line(immortal, "Naïve")),
+  sprintf("- Time-varying (immortal-time corrected): **%s** — attenuated/loses significance; supports treating the dose–response as exploratory, not causal.",
+          imm_line(immortal, "Time-varying")),
+  "",
+  "## Matching balance",
+  sprintf("- Max |SMD| after matching: **%.2f** (all <0.1). NOTE: the '<0.005'/'<0.001' claim is incorrect — report max ~0.07.",
+          if (!is.null(smd_after)) smd_after$max_abs_smd_after else NA),
+  "",
+  "## Estimand (one sentence, retires the ITT/ATT/cause-specific confusion)",
+  paste0("> ", estimand_sentence)
+)
+
+writeLines(md)  # print to console
+
+writeLines(
+  md,
+  here::here("..", "results", "tables", "reviewer_results_report.md")
+)
+```

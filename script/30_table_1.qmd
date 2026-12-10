@@ -56,6 +56,7 @@ tbl_1 <- tbl_summary(
   ),
   by = treated, # split table by group., n_tests_within_5_fac
   missing = "ifany", # list missing data if any
+  missing_stat = "{N_miss} ({p_miss}%)", # show a % on the Unknown/missing rows too
   label = list(
     Sex = "Sex",
     Place_of_origin ~ "Place of origin",
@@ -113,6 +114,7 @@ tbl_2 <- tbl_summary(
   ),
   by = n_tests_within_5_fac, # split table by group., n_tests_within_5_fac
   missing = "ifany", # list missing data if any
+  missing_stat = "{N_miss} ({p_miss}%)", # show a % on the Unknown/missing rows too
   label = list(
     Sex = "Sex",
     Place_of_origin ~ "Place of origin",

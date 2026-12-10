@@ -61,6 +61,8 @@ scripts <- c(
   "27b_competing_risks.qmd",                     # Fine-Gray sHR + cumulative incidence
   "28_survival_models_main.qmd",                 # marginal HRs (reads 26 output)
   "35_basic_stats.qmd",                          # E-value + absolute risk difference
+  "36_immortal_time_hpa.qmd",                    # immortal-time check for number of HPAs
+  "30_table_1.qmd",                              # Table 1 — baseline characteristics by arm
   "32_figure_forrestplot.qmd",                   # forest plot (reads 26 + 26b)
   "40_reviewer_results_report.qmd"               # consolidated report (reads all above)
 )
@@ -131,6 +133,7 @@ WT_WP1_P3_R/
 | `28_survival_models_main.qmd` | Population-averaged (marginal) HRs and pairwise effect-modification contrasts, reading the named models by name. |
 | `29_repeated_tests.qmd` | Repeated-assessment / lifestyle-change analysis (second test). |
 | `35_basic_stats.qmd` | Descriptive statistics, person-years, incidence rates, the **E-value** (seeded from the live M3 estimate), and the descriptive absolute risk difference. |
+| `36_immortal_time_hpa.qmd` | **Immortal-time-bias check** for the number-of-HPAs dose–response: re-estimates assessment count as a time-varying exposure (`tmerge`/`cumtdc`) and compares it with the naïve baseline-classified estimate. Reads every assessment date from the raw HPA file. |
 
 ### Figures and tables
 | File | Purpose |
@@ -150,6 +153,7 @@ WT_WP1_P3_R/
 | `results/tables/evalue_m3.csv` | `35` — E-value seeded from the live M3 estimate |
 | `results/tables/m3_sensitivity_summary.csv` | `27` — all sensitivity HRs in one table |
 | `results/tables/competing_risks_shr.csv` | `27b` — Fine–Gray subdistribution HR |
+| `results/tables/immortal_time_report.md` | `36` — immortal-time check (naïve vs time-varying) + interpretation |
 | `results/models/cox_ten_year_main_HR.csv` | `26` — main + effect-modification HRs for the forest plot |
 | `results/figures/forest_plot_…` | `32` |
 
